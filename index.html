@@ -168,6 +168,22 @@
   }
   .hidden{display:none !important}
 
+  .suggest{margin-top:10px;max-height:340px;overflow-y:auto;border:1px solid var(--line);border-radius:10px;background:#fff}
+  .suggest:empty{display:none}
+  .suggest .item{
+    padding:10px 14px;border-bottom:1px solid var(--line);cursor:pointer;
+    display:flex;justify-content:space-between;gap:12px;align-items:center
+  }
+  .suggest .item:hover{background:var(--accent-soft)}
+  .suggest .item:last-child{border-bottom:none}
+  .suggest .item .name{font-weight:500}
+  .suggest .item .mkb{color:var(--muted);font-size:13px;font-family:ui-monospace,monospace;white-space:nowrap}
+
+  .action-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin:12px 0}
+  .action-grid .it{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .action-grid .it .lbl{font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.3px;margin-bottom:4px;font-weight:600}
+  .action-grid .it .val{font-weight:600;font-size:15px}
+
   .kv{display:grid;grid-template-columns:220px 1fr;gap:8px 18px;margin:8px 0}
   .kv .k{color:var(--muted);font-size:14px}
   .kv .v{font-weight:500}
@@ -192,6 +208,7 @@
 
 <nav class="tabs" id="tabs">
   <button data-tab="main" class="active">Главное</button>
+  <button data-tab="find">🔍 Найти болезнь</button>
   <button data-tab="sroki">Сроки</button>
   <button data-tab="actions">Действия врача</button>
   <button data-tab="algo">Алгоритмы</button>
@@ -284,6 +301,24 @@
 </section>
 
 <!-- ============= СРОКИ ============= -->
+<!-- ============= НАЙТИ БОЛЕЗНЬ ============= -->
+<section id="find" class="page">
+  <h2>🔍 Найти болезнь — получить порядок действий</h2>
+
+  <div class="card">
+    <div class="search-box" style="margin:0">
+      <input type="search" id="findBox" placeholder="Начните вводить: «сифилис», «менингококк», «рожа», «A50», «J15»…" autocomplete="off">
+    </div>
+    <div id="findSuggest" class="suggest"></div>
+  </div>
+
+  <div id="findResult">
+    <div class="card blue" style="text-align:center;color:var(--muted)">
+      Выберите болезнь в поиске выше — появится порядок действий согласно приказу.
+    </div>
+  </div>
+</section>
+
 <section id="sroki" class="page">
   <h2>Все сроки по приказу — на одной странице</h2>
 
@@ -1331,6 +1366,7 @@
 
 </main>
 
+<script src="find-db.js"></script>
 <script>
   // Вкладки
   const tabs = document.querySelectorAll('#tabs button');
@@ -1366,6 +1402,126 @@
       });
     });
   }
+
+  // =====================================================
+  //  ПОИСК БОЛЕЗНИ С ПОРЯДКОМ ДЕЙСТВИЙ (вкладка "find")
+  // =====================================================
+  (function(){
+    const DB = window.__FIND_DB;
+    if (!DB) return;
+    const box = document.getElementById('findBox');
+    const sug = document.getElementById('findSuggest');
+    const out = document.getElementById('findResult');
+    if (!box || !sug || !out) return;
+
+    // нормализатор (lowercase + единые е/ё)
+    const norm = s => (s||'').toLowerCase().replace(/ё/g,'е').trim();
+
+    function search(q){
+      q = norm(q);
+      if (q.length < 2) return [];
+      const res = [];
+      for (const d of DB.diseases){
+        const hay = norm(d.name + ' ' + d.mkb + ' ' + (d.alias||'') + ' ' + d.cat);
+        if (hay.includes(q)) res.push(d);
+        if (res.length > 30) break;
+      }
+      return res;
+    }
+
+    function renderSuggest(items){
+      if (!items.length){ sug.innerHTML=''; return; }
+      sug.innerHTML = items.map((d,i)=>`
+        <div class="item" data-idx="${i}">
+          <div><div class="name">${d.name}</div><div class="mkb" style="font-size:12px;color:#7a8497">${d.cat}</div></div>
+          <div class="mkb"><code>${d.mkb}</code></div>
+        </div>
+      `).join('');
+      sug.querySelectorAll('.item').forEach(el=>{
+        el.addEventListener('click', ()=>{
+          const d = items[+el.dataset.idx];
+          select(d);
+        });
+      });
+    }
+
+    function select(d){
+      box.value = d.name;
+      sug.innerHTML = '';
+      renderResult(d);
+    }
+
+    function renderResult(d){
+      const rule = DB.rules[d.rule] || DB.rules.default;
+      const def  = DB.rules.default;
+      const isDefault = rule === def;
+
+      const badges = (rule.badges||[]).map(b=>`<span class="pill ${b.cls}">${b.text}</span>`).join(' ');
+
+      const timeline = rule.timeline.map(s=>`
+        <div class="srok">
+          <div class="time">${s.t}</div>
+          <div>${s.text}</div>
+        </div>
+      `).join('');
+
+      const defaultBlock = isDefault ? '' : `
+        <details style="margin-top:16px">
+          <summary><b>+ Общие требования к любой инфекции (п. 1.1–1.5, 1.10, 1.11, 1.21)</b></summary>
+          ${def.timeline.map(s=>`<div class="srok"><div class="time">${s.t}</div><div>${s.text}</div></div>`).join('')}
+        </details>
+      `;
+
+      out.innerHTML = `
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;align-items:flex-start">
+            <div>
+              <h3 style="margin:0 0 4px">${d.name}</h3>
+              <div style="color:var(--muted);font-size:14px">${d.cat}</div>
+            </div>
+            <div style="text-align:right">
+              <div class="mkb" style="font-family:ui-monospace,monospace;font-size:15px"><code>${d.mkb}</code></div>
+              ${badges?`<div style="margin-top:6px">${badges}</div>`:''}
+            </div>
+          </div>
+
+          <h4 style="margin-top:14px">${rule.title}</h4>
+          ${timeline}
+
+          <div class="action-grid">
+            <div class="it"><div class="lbl">Форма</div><div class="val">ф. 058/у — экстренное извещение</div></div>
+            <div class="it"><div class="lbl">Журнал</div><div class="val">ф. 060/у — отдельные листы на каждую нозологию</div></div>
+            <div class="it"><div class="lbl">Кому докладать</div><div class="val">Зам. главврача по СЭВ Соболь В.Н. + врач-эпидемиолог</div></div>
+            <div class="it"><div class="lbl">Изоляция</div><div class="val">Палата по приложению 2 к приказу (вкладка «Изоляция»)</div></div>
+            <div class="it"><div class="lbl">Куда переводить</div><div class="val">Вкладка «Маршрутизация» (ИКБ №1/№2, ГКТБ №7)</div></div>
+            <div class="it"><div class="lbl">Осмотр</div><div class="val">На педикулёз и чесотку — отметка в истории болезни (п. 1.5)</div></div>
+          </div>
+
+          ${defaultBlock}
+
+          <div class="note" style="margin-top:12px;color:var(--muted);font-size:13px">
+            Порядок сформирован <b>строго по тексту приказа</b> ГКБ им. В.П. Демихова (апрель 2026). Внешние источники не использовались.
+          </div>
+        </div>
+      `;
+      // плавный скролл к результату
+      out.scrollIntoView({behavior:'smooth', block:'start'});
+    }
+
+    box.addEventListener('input', e => {
+      const items = search(e.target.value);
+      renderSuggest(items);
+    });
+
+    // Enter = выбрать первое
+    box.addEventListener('keydown', e => {
+      if (e.key === 'Enter'){
+        const items = search(box.value);
+        if (items[0]) select(items[0]);
+      }
+      if (e.key === 'Escape'){ sug.innerHTML=''; }
+    });
+  })();
 
   // Поиск в ИСМП (2.8)
   const ismpSearch = document.getElementById('ismpSearch');
