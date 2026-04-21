@@ -78,12 +78,14 @@
   .pill.grey{background:#eceff5;color:#445}
 
   .srok{
-    display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:10px;
+    display:flex;align-items:flex-start;gap:12px;padding:12px 14px;border-radius:10px;
     background:#fff;border:1px solid var(--line);margin:8px 0
   }
+  .srok > div:last-child{flex:1;min-width:0}
   .srok .time{
-    min-width:84px;text-align:center;font-weight:700;font-size:15px;
-    padding:8px 10px;border-radius:8px;background:var(--red-soft);color:var(--red)
+    flex:0 0 auto;width:96px;text-align:center;font-weight:700;font-size:13.5px;line-height:1.25;
+    padding:6px 8px;border-radius:8px;background:var(--red-soft);color:var(--red);
+    white-space:normal;word-break:break-word;hyphens:auto
   }
   .srok.t24 .time{background:var(--amber-soft);color:var(--amber)}
   .srok.t10 .time{background:var(--accent-soft);color:var(--accent)}
